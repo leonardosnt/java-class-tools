@@ -8,12 +8,9 @@ const cp = require('child_process');
 const fs = require('fs-extra');
 const path = require('path');
 const util = require('util');
+const os = require('os');
 
-const TMP_DIR_PATH = './tmp/';
-
-if (!fs.existsSync(TMP_DIR_PATH)) {
-  fs.mkdirSync(TMP_DIR_PATH);
-}
+const TMP_DIR_PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'java-class-tools-')) + '/';
 
 after(() => {
    fs.removeSync(TMP_DIR_PATH);
@@ -95,6 +92,14 @@ describe('instruction parser', () => {
           break;
       }
 
+      switch (val) {
+        case 1: val++; break;
+        case 2: val--; break;
+        case 3: val += 2; break;
+        case 4: val -= 2; break;
+        case 5: val *= 2; break;
+      }
+
       int val2 = Integer.MAX_VALUE;
 
       switch (val2) {
@@ -119,11 +124,15 @@ describe('instruction parser', () => {
     fileName: 'Foo',
     code: code
   });
-  const method0 = classFile.methods[0];
+  const fooMethod = classFile.methods.find(m => CPUtil.getString(classFile, m.name_index) === 'foo');
 
   it('fromBytecode() === toBytecode()', () => {
-    const codeAttr = getAttribute(method0, 'Code', classFile);
+    const codeAttr = getAttribute(fooMethod, 'Code', classFile);
     const originalBytecode = codeAttr.code;
+
+    const opcodes = InstructionParser.fromBytecode(originalBytecode).map(i => i.opcode);
+    assert(opcodes.includes(0xAA), 'expected a tableswitch');
+    assert(opcodes.includes(0xAB), 'expected a lookupswitch');
 
     const parsedInstructions = InstructionParser.fromBytecode(originalBytecode);
     const rewrittenBytecode = InstructionParser.toBytecode(parsedInstructions);
@@ -576,9 +585,9 @@ public class ReadFieldTest_0 {
     });
 
     it('should have "Deprecated" attribute.', () => {
-      field.attributes.some(attr => {
+      assert(field.attributes.some(attr => {
         return CPUtil.getString(classFile, attr.attribute_name_index) === 'Deprecated';
-      });
+      }));
     });
 
     it('the name should be equals to "someValue"', () => {
