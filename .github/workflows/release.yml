@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'package.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn gulp
+        env:
+          # webpack 4 needs the legacy OpenSSL provider on Node 17+
+          NODE_OPTIONS: --openssl-legacy-provider
+      - run: yarn test
+      - name: Tag matches package.json
+        if: github.event_name == 'push'
+        run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")"
+      # PRs and manual runs only do a dry run
+      - run: npm publish --provenance ${{ github.event_name == 'push' && ' ' || '--dry-run' }}

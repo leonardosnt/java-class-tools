@@ -1,6 +1,6 @@
 {
   "name": "java-class-tools",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Read and write java class files in node or browser.",
   "main": "lib/index.js",
   "unpkg": "dist/java-class-tools.min.js",
