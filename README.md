@@ -1,6 +1,7 @@
 # java-class-tools
 
-[![Build status](https://ci.appveyor.com/api/projects/status/dwfu9sq51uhofyyv?svg=true)](https://ci.appveyor.com/project/leonardosnt/java-class-tools)
+[![test](https://github.com/leonardosnt/java-class-tools/actions/workflows/test.yml/badge.svg)](https://github.com/leonardosnt/java-class-tools/actions/workflows/test.yml)
+[![npm](https://img.shields.io/npm/v/java-class-tools)](https://www.npmjs.com/package/java-class-tools)
 
 ---
 The structure of the ClassFile object returned by `JavaClassFileReader#read` and its _inner objects_ matches the [Java Virtual Machine Specification](https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html), therefore you can use this specification as a guide on how to understand and change a Class file.
