@@ -130,6 +130,31 @@ describe('instruction parser', () => {
 
     assert.deepEqual(originalBytecode, rewrittenBytecode);
   })
+
+  it('fromBytecode() rejects malformed bytecode', () => {
+    const int = (v) => [(v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF];
+    const TABLESWITCH = 0xAA, LOOKUPSWITCH = 0xAB, GOTO = 0xA7;
+
+    // tableswitch with high < low (used to loop forever)
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, ...int(0), ...int(2), ...int(1)]), /high 1 < low 2/);
+    // tableswitch with a huge range
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, ...int(0), ...int(-0x7FFFFFFF), ...int(0x7FFFFFFF)]), /Truncated/);
+    // lookupswitch with negative / too many pairs
+    assert.throws(() => InstructionParser.fromBytecode([LOOKUPSWITCH, 0, 0, 0, ...int(0), ...int(-1)]), /npairs -1 < 0/);
+    assert.throws(() => InstructionParser.fromBytecode([LOOKUPSWITCH, 0, 0, 0, ...int(0), ...int(1000)]), /Truncated/);
+    // switch header cut short
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, 0]), /Truncated/);
+    // operands cut short
+    assert.throws(() => InstructionParser.fromBytecode([GOTO, 0]), /Truncated/);
+    // code_length > 65535
+    assert.throws(() => InstructionParser.fromBytecode(new Array(65536).fill(0)), /Invalid code length/);
+
+    // valid tableswitch still parses
+    const valid = [TABLESWITCH, 0, 0, 0, ...int(16), ...int(1), ...int(2), ...int(16), ...int(16), 0xB1];
+    const parsed = InstructionParser.fromBytecode(valid);
+    assert.equal(parsed.length, 2);
+    assert.deepEqual(InstructionParser.toBytecode(parsed), valid);
+  })
 })
 
 describe('ReadMethodsTest_0', () => {

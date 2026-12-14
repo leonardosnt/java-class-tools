@@ -9,6 +9,7 @@ import Opcode from './opcode';
 
 // -1 = variable length
 // index = opcode
+// breakpoint (202), impdep1 and impdep2 are reserved and must not appear in a class file (JVMS 6.2)
 const opcodeOperandCount = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 1, 2,
   2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -20,7 +21,7 @@ const opcodeOperandCount = [
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2,
   2, 2, 2, 2, 2, 2, 2, 2, 2, 1, -1, -1, 0, 0, 0, 0, 0, 0, 2,
   2, 2, 2, 2, 2, 2, 4, 4, 2, 1, 2, 0, 0, 2, 2, 0, 0, -1, 3,
-  2, 2, 4, 4, 0
+  2, 2, 4, 4
 ];
 
 // index = opcode
@@ -44,6 +45,11 @@ const opcodeMnemonics = [
   'invokespecial', 'invokestatic', 'invokeinterface', 'invokedynamic', 'new', 'newarray', 'anewarray',  'arraylength',
   'athrow', 'checkcast', 'instanceof', 'monitorenter', 'monitorexit', 'wide', 'multianewarray', 'ifnull', 'ifnonnull',
   'goto_w', 'jsr_w', 'breakpoint'
+];
+
+const wideOpcodes = [
+  Opcode.ILOAD, Opcode.FLOAD, Opcode.ALOAD, Opcode.LLOAD, Opcode.DLOAD,
+  Opcode.ISTORE, Opcode.FSTORE, Opcode.ASTORE, Opcode.LSTORE, Opcode.DSTORE, Opcode.RET
 ];
 
 class Instruction {
@@ -107,6 +113,18 @@ class InstructionParser {
       throw TypeError('bytecode must be an array of bytes.');
     }
 
+    // https://docs.oracle.com/javase/specs/jvms/se27/html/jvms-4.html#jvms-4.7.3
+    if (bytecode.length > 65535) {
+      throw Error(`Invalid code length: ${bytecode.length} (max 65535)`);
+    }
+
+    const readInt = (at) => {
+      if (at + 4 > bytecode.length) {
+        throw Error(`Truncated bytecode at offset ${at}`);
+      }
+      return (bytecode[at] << 24) | (bytecode[at+1] << 16) | (bytecode[at+2] << 8) | bytecode[at+3];
+    };
+
     const instructions = [];
     let offset = 0;
 
@@ -116,36 +134,45 @@ class InstructionParser {
 
       let numOperandBytes;
       switch (opcode) {
-        // https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.lookupswitch
+        // https://docs.oracle.com/javase/specs/jvms/se27/html/jvms-6.html#jvms-6.5.lookupswitch
         case Opcode.LOOKUPSWITCH: {
           const padding = (offset % 4) ? 4 - (offset % 4) : 0;
           offset += padding; // Skip padding
 
-          const npairs = (bytecode[offset+4] << 24) | (bytecode[offset+5] << 16) |
-                         (bytecode[offset+6] << 8)  | (bytecode[offset+7]);
+          const npairs = readInt(offset + 4);
+          if (npairs < 0) {
+            throw Error(`Invalid lookupswitch at offset ${bytecodeOffset}: npairs ${npairs} < 0`);
+          }
 
           numOperandBytes = 8 + (npairs * 8);
           break;
         }
 
-        // https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.tableswitch
+        // https://docs.oracle.com/javase/specs/jvms/se27/html/jvms-6.html#jvms-6.5.tableswitch
         case Opcode.TABLESWITCH: {
           const padding = (offset % 4) ? 4 - (offset % 4) : 0;
           offset += padding; // Skip padding
 
-          const low =  (bytecode[offset+4] << 24) | (bytecode[offset+5] << 16) |
-                       (bytecode[offset+6] << 8 ) | (bytecode[offset+7]);
-          const high = (bytecode[offset+8] << 24) | (bytecode[offset+9] << 16) |
-                       (bytecode[offset+10] << 8) | (bytecode[offset+11]);
+          const low = readInt(offset + 4);
+          const high = readInt(offset + 8);
+          if (high < low) {
+            throw Error(`Invalid tableswitch at offset ${bytecodeOffset}: high ${high} < low ${low}`);
+          }
           const numJumpOffsets = (high - low) + 1;
 
           numOperandBytes = (3 * 4) + (numJumpOffsets * 4);
           break;
         }
 
-        // https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.wide
+        // https://docs.oracle.com/javase/specs/jvms/se27/html/jvms-6.html#jvms-6.5.wide
         case Opcode.WIDE:
-          numOperandBytes = bytecode[offset] === Opcode.IINC ? 5 : 3;
+          if (bytecode[offset] === Opcode.IINC) {
+            numOperandBytes = 5;
+          } else if (wideOpcodes.includes(bytecode[offset])) {
+            numOperandBytes = 3;
+          } else {
+            throw Error(`Invalid opcode after wide at offset ${bytecodeOffset}: ${bytecode[offset]}`);
+          }
           break;
 
         default:
@@ -154,6 +181,10 @@ class InstructionParser {
             throw Error(`Unexpected opcode: ${opcode}`);
           }
           break;
+      }
+
+      if (offset + numOperandBytes > bytecode.length) {
+        throw Error(`Truncated bytecode: instruction at offset ${bytecodeOffset} needs ${numOperandBytes} operand bytes`);
       }
 
       const operands = bytecode.slice(offset, offset + numOperandBytes);
