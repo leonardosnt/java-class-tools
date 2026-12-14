@@ -54,8 +54,10 @@ class JavaClassFileWriter {
     this.buf.writeUint16(classFile.attributes_count);
     this._writeAttributeInfoArray(classFile.attributes);
 
-    this.buf.buffer = this.buf.buffer.slice(0, this.buf.offset);
-    return this.buf;
+    const length = this.buf.offset;
+    this.buf.offset = 0;
+    this.buf.limit = length;
+    return this.buf.compact();
   }
 
   _writeMemberInfoArray(array) {
@@ -364,6 +366,26 @@ class JavaClassFileWriter {
       case 'Signature':
         this.buf.writeUint16(attribute.signature_index);
         break;
+
+      case 'StackMap': {
+        this.buf.writeUint16(attribute.number_of_entries);
+
+        for (var i = 0; i < attribute.number_of_entries; i++) {
+          const stack_map_frame = attribute.entries[i];
+
+          this.buf.writeUint16(stack_map_frame.offset);
+          this.buf.writeUint16(stack_map_frame.number_of_locals);
+          for (var j = 0; j < stack_map_frame.number_of_locals; j++) {
+            this._writeVerificationTypeInfo(stack_map_frame.locals[j]);
+          }
+
+          this.buf.writeUint16(stack_map_frame.number_of_stack_items);
+          for (var j = 0; j < stack_map_frame.number_of_stack_items; j++) {
+            this._writeVerificationTypeInfo(stack_map_frame.stack[j]);
+          }
+        }
+        break;
+      }
 
       case 'StackMapTable': {
         this.buf.writeUint16(attribute.number_of_entries);

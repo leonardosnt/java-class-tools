@@ -11,7 +11,7 @@
 declare module 'java-class-tools' {
 
   export class JavaClassFileReader {
-    public read(data: Uint8Array | Buffer | number[] | string): JavaClassFile;
+    public read(data: Uint8Array | Buffer | ArrayBuffer | number[] | string): JavaClassFile;
 
     public readFromFile(path: string): JavaClassFile;
   }
@@ -245,7 +245,7 @@ declare module 'java-class-tools' {
     frame_type: number;
     offset_delta: number;
     number_of_locals: number;
-    locals: number;
+    locals: VerificationTypeInfo[];
     number_of_stack_items: number;
     stack: VerificationTypeInfo[];
   }
@@ -322,7 +322,7 @@ declare module 'java-class-tools' {
   }
 
   export class SourceDebugExtensionAttributeInfo extends AttributeInfo {
-    public debug_extension: number;
+    public debug_extension: number[];
   }
 
   export class LineNumberTableAttributeInfo extends AttributeInfo {
@@ -459,7 +459,7 @@ declare module 'java-class-tools' {
     num_element_value_pairs: number;
     element_value_pairs: {
       element_name_index: number;
-      value: ElementValue;
+      element_value: ElementValue;
     }[]
   }
 
@@ -480,8 +480,15 @@ declare module 'java-class-tools' {
   }
 
   export class Instruction {
+    constructor(opcode: Opcode, operands: number[], bytecodeOffset?: number);
+
     public opcode: Opcode;
     public operands: number[];
+
+    /**
+     * Offset of this instruction in the code array. Set by `InstructionParser.fromBytecode`.
+     */
+    public bytecodeOffset?: number;
   }
 
   export enum ConstantType {
@@ -510,6 +517,7 @@ declare module 'java-class-tools' {
     PROTECTED = 0x0004,
     STATIC = 0x0008,
     FINAL = 0x0010,
+    SYNCHRONIZED = 0x0020,
     SUPER = 0x0020,
     VOLATILE = 0x0040,
     BRIDGE = 0x0040,
@@ -518,9 +526,11 @@ declare module 'java-class-tools' {
     NATIVE = 0x0100,
     INTERFACE = 0x0200,
     ABSTRACT = 0x0400,
+    STRICT = 0x0800,
     SYNTHETIC = 0x1000,
     ANNOTATION = 0x2000,
-    ENUM = 0x4000
+    ENUM = 0x4000,
+    MODULE = 0x8000
   }
 
   export enum Opcode {
@@ -553,7 +563,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 0 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant -1 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -564,7 +574,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 1 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 0 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -575,7 +585,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 2 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 1 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -586,7 +596,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 3 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 2 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -597,7 +607,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 4 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 3 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -608,7 +618,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 5 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 4 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */
@@ -619,7 +629,7 @@ declare module 'java-class-tools' {
      *   - Push int constant
      *
      * Description:
-     * - Push the int constant 6 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
+     * - Push the int constant 5 (-1, 0, 1, 2, 3, 4 or 5) onto the operand stack.
      *
      * See more: https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-6.html#jvms-6.5.iconst_i
      */

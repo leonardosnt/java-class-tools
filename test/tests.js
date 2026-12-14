@@ -8,12 +8,9 @@ const cp = require('child_process');
 const fs = require('fs-extra');
 const path = require('path');
 const util = require('util');
+const os = require('os');
 
-const TMP_DIR_PATH = './tmp/';
-
-if (!fs.existsSync(TMP_DIR_PATH)) {
-  fs.mkdirSync(TMP_DIR_PATH);
-}
+const TMP_DIR_PATH = fs.mkdtempSync(path.join(os.tmpdir(), 'java-class-tools-')) + '/';
 
 after(() => {
    fs.removeSync(TMP_DIR_PATH);
@@ -95,6 +92,14 @@ describe('instruction parser', () => {
           break;
       }
 
+      switch (val) {
+        case 1: val++; break;
+        case 2: val--; break;
+        case 3: val += 2; break;
+        case 4: val -= 2; break;
+        case 5: val *= 2; break;
+      }
+
       int val2 = Integer.MAX_VALUE;
 
       switch (val2) {
@@ -119,16 +124,45 @@ describe('instruction parser', () => {
     fileName: 'Foo',
     code: code
   });
-  const method0 = classFile.methods[0];
+  const fooMethod = classFile.methods.find(m => CPUtil.getString(classFile, m.name_index) === 'foo');
 
   it('fromBytecode() === toBytecode()', () => {
-    const codeAttr = getAttribute(method0, 'Code', classFile);
+    const codeAttr = getAttribute(fooMethod, 'Code', classFile);
     const originalBytecode = codeAttr.code;
+
+    const opcodes = InstructionParser.fromBytecode(originalBytecode).map(i => i.opcode);
+    assert(opcodes.includes(0xAA), 'expected a tableswitch');
+    assert(opcodes.includes(0xAB), 'expected a lookupswitch');
 
     const parsedInstructions = InstructionParser.fromBytecode(originalBytecode);
     const rewrittenBytecode = InstructionParser.toBytecode(parsedInstructions);
 
     assert.deepEqual(originalBytecode, rewrittenBytecode);
+  })
+
+  it('fromBytecode() rejects malformed bytecode', () => {
+    const int = (v) => [(v >>> 24) & 0xFF, (v >>> 16) & 0xFF, (v >>> 8) & 0xFF, v & 0xFF];
+    const TABLESWITCH = 0xAA, LOOKUPSWITCH = 0xAB, GOTO = 0xA7;
+
+    // tableswitch with high < low (used to loop forever)
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, ...int(0), ...int(2), ...int(1)]), /high 1 < low 2/);
+    // tableswitch with a huge range
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, ...int(0), ...int(-0x7FFFFFFF), ...int(0x7FFFFFFF)]), /Truncated/);
+    // lookupswitch with negative / too many pairs
+    assert.throws(() => InstructionParser.fromBytecode([LOOKUPSWITCH, 0, 0, 0, ...int(0), ...int(-1)]), /npairs -1 < 0/);
+    assert.throws(() => InstructionParser.fromBytecode([LOOKUPSWITCH, 0, 0, 0, ...int(0), ...int(1000)]), /Truncated/);
+    // switch header cut short
+    assert.throws(() => InstructionParser.fromBytecode([TABLESWITCH, 0, 0, 0, 0]), /Truncated/);
+    // operands cut short
+    assert.throws(() => InstructionParser.fromBytecode([GOTO, 0]), /Truncated/);
+    // code_length > 65535
+    assert.throws(() => InstructionParser.fromBytecode(new Array(65536).fill(0)), /Invalid code length/);
+
+    // valid tableswitch still parses
+    const valid = [TABLESWITCH, 0, 0, 0, ...int(16), ...int(1), ...int(2), ...int(16), ...int(16), 0xB1];
+    const parsed = InstructionParser.fromBytecode(valid);
+    assert.equal(parsed.length, 2);
+    assert.deepEqual(InstructionParser.toBytecode(parsed), valid);
   })
 })
 
@@ -551,9 +585,9 @@ public class ReadFieldTest_0 {
     });
 
     it('should have "Deprecated" attribute.', () => {
-      field.attributes.some(attr => {
+      assert(field.attributes.some(attr => {
         return CPUtil.getString(classFile, attr.attribute_name_index) === 'Deprecated';
-      });
+      }));
     });
 
     it('the name should be equals to "someValue"', () => {

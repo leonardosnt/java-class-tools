@@ -30,6 +30,12 @@ class JavaClassFileReader {
       return this.readFromFile(source);
     }
 
+    // The browser build of ByteBuffer checks reads against the whole underlying ArrayBuffer,
+    // so a partial view (e.g. subarray) would let it read past its end.
+    if (source instanceof Uint8Array && source.byteLength !== source.buffer.byteLength) {
+      source = new Uint8Array(source);
+    }
+
     this.buf = ByteBuffer.wrap(source);
     this.classFile = new (function ClassFile(){});
 
@@ -70,7 +76,7 @@ class JavaClassFileReader {
   }
 
   readFromFile(path) {
-    if (typeof process !== undefined) {
+    if (typeof process !== 'undefined') {
       const fs = require('fs');
       return this.read(fs.readFileSync(path));
     } else {
@@ -119,6 +125,8 @@ class JavaClassFileReader {
       type_info.cpool_index = this.buf.readUint16();
     } else if (type_info.tag === 8) {
       type_info.offset = this.buf.readUint16();
+    } else if (type_info.tag > 8) {
+      throw Error(`Invalid verification_type_info tag: ${type_info.tag}`);
     }
     return type_info;
   }
@@ -506,6 +514,10 @@ class JavaClassFileReader {
       if (frame_type >= 64 &&  frame_type <= 127) {
         stack_map_frame.stack = [this._readVerificationTypeInfo()];
       }
+      // 128-246 are reserved for future use
+      else if (frame_type <= 246) {
+        throw Error(`Invalid stack_map_frame type: ${frame_type}`);
+      }
       // SAME_LOCALS_1_STACK_ITEM_EXTENDED
       else if (stack_map_frame.frame_type === 247) {
         stack_map_frame.offset_delta = this.buf.readUint16();
@@ -799,6 +811,9 @@ class JavaClassFileReader {
        * The constant_pool index n+1 must be valid but is considered unusable.
        */
       if (entry.tag === ConstantType.LONG || entry.tag === ConstantType.DOUBLE) {
+        if (i === poolCount) {
+          throw Error(`8-byte constant at index ${i} has no room for its second slot`);
+        }
         pool[++i] = undefined;
       }
     }
