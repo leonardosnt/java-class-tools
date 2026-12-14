@@ -33,5 +33,8 @@ jobs:
       - name: Tag matches package.json
         if: github.event_name == 'push'
         run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./package.json').version")"
-      # PRs and manual runs only do a dry run
-      - run: npm publish --provenance ${{ github.event_name == 'push' && ' ' || '--dry-run' }}
+      # npm stage needs npm 12+; Node 24 ships npm 11
+      - run: npm install -g npm@12
+      # Staged: the version only goes live after approval on npmjs.com.
+      # PRs and manual runs only do a dry run.
+      - run: npm stage publish ${{ github.event_name == 'push' && ' ' || '--dry-run' }}
